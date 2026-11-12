@@ -1,11 +1,11 @@
 /**
- * 检查规则的单元测试（Node 环境，用假的 canvas 量文字宽度）。
+ * Unit tests for the print checks (Node only, canvas is stubbed).
  *   node scripts/test-checks.mjs
  */
 import { runChecks } from "../src/lib/checks.ts";
 import { TEMPLATES } from "../src/data/templates.ts";
 
-// 最小 canvas 替身：只需要 measureText
+// Minimal canvas stand-in: width estimated from character count.
 globalThis.document = {
   createElement: () => ({
     getContext: () => ({
@@ -16,46 +16,103 @@ globalThis.document = {
 };
 
 let failed = 0;
-function ok(name, cond, detail = "") {
-  if (cond) console.log(`  ✓ ${name}`);
-  else {
+
+function ok(name, condition, detail = "") {
+  if (condition) {
+    console.log(`  ✓ ${name}`);
+  } else {
     failed++;
     console.error(`  ✗ ${name} ${detail}`);
   }
 }
 
-const birthday = TEMPLATES.find((t) => t.id === "birthday-01").build();
-const issues = runChecks(birthday);
-const contrastIssues = issues.filter((i) => i.key.endsWith("-contrast"));
+const rect = (id, x, y, w, h, fill) => ({
+  id,
+  type: "shape",
+  name: id,
+  shape: "rect",
+  x,
+  y,
+  w,
+  h,
+  fill,
+});
 
-console.log("birthday-01 的对比度问题：");
-for (const i of contrastIssues) {
-  console.log("   · " + i.detail);
+const makeDoc = (layers, theme = {}) => ({
+  templateId: "t",
+  templateName: "t",
+  occasion: "birthday",
+  theme: { bg: "#FFFFFF", ink: "#000", accent: "#000", muted: "#666", ...theme },
+  panels: { front: layers, insideLeft: [], insideRight: [], back: [] },
+  qr: { url: "", enabled: false },
+  meta: { recipient: "a", sender: "b" },
+});
+
+const makeText = (overrides) => ({
+  id: "t1",
+  type: "text",
+  name: "Text",
+  x: 20,
+  y: 20,
+  text: "Sample",
+  w: 100,
+  size: 5,
+  font: "sans-cn",
+  weight: 400,
+  color: "#000000",
+  align: "center",
+  lineHeight: 1.4,
+  letterSpacing: 0,
+  ...overrides,
+});
+
+console.log("Contrast is measured against what sits behind the text");
+{
+  const doc = makeDoc([
+    rect("band", 0, 100, 148.5, 60, "#111111"),
+    makeText({ y: 120, color: "#FFFFFF" }),
+  ]);
+  ok(
+    "white text on a dark band is not flagged",
+    !runChecks(doc).some((issue) => issue.key.endsWith("-contrast"))
+  );
 }
 
-ok("不再出现 1.0:1 的误报", !contrastIssues.some((i) => /只有 1\.0:1/.test(i.detail)));
-
-const bandText = contrastIssues.find((i) => /阿哲/.test(i.detail));
-ok("压色块的白字按色块颜色计算", !!bandText && /2\.[0-9]:1/.test(bandText.detail), bandText?.detail);
-ok("小字用 4.5:1 阈值", !!bandText && /低于 4\.5:1/.test(bandText.detail), bandText?.detail);
-
-const title = contrastIssues.find((i) => /生日快乐/.test(i.detail));
-ok("大字号用 3:1 阈值", !!title && /低于 3:1/.test(title.detail), title?.detail);
-
-// 每个模板都能跑完检查，不抛异常
-console.log("\n全部模板跑一遍：");
-for (const t of TEMPLATES) {
-  const doc = t.build();
-  let n = 0;
-  try {
-    n = runChecks(doc).length;
-  } catch (e) {
-    failed++;
-    console.error(`  ✗ ${t.id} 抛异常 ${e.message}`);
-    continue;
-  }
-  console.log(`  ✓ ${t.id.padEnd(14)} ${n} 条提示`);
+{
+  const doc = makeDoc([makeText({ color: "#FFB3A7", size: 8 })]);
+  const found = runChecks(doc).filter((issue) => issue.key.endsWith("-contrast"));
+  ok("pale large text is flagged", found.length === 1, JSON.stringify(found));
+  ok("large text uses the 3:1 threshold", /3:1 minimum/.test(found[0]?.detail ?? ""), found[0]?.detail);
 }
 
-console.log(failed === 0 ? "\nOK — 检查规则通过" : `\n${failed} 个失败`);
+{
+  const doc = makeDoc([makeText({ color: "#8A8A8A", size: 4 })]);
+  const found = runChecks(doc).filter((issue) => issue.key.endsWith("-contrast"));
+  ok("body text uses the 4.5:1 threshold", /4\.5:1 minimum/.test(found[0]?.detail ?? ""), found[0]?.detail);
+}
+
+console.log("\nSafe area is measured on the rendered glyph width");
+{
+  const doc = makeDoc([makeText({ x: 0, w: 148.5, align: "center", text: "Short line" })]);
+  ok(
+    "full-width container with centred text is not flagged",
+    !runChecks(doc).some((issue) => issue.key.endsWith("-safe"))
+  );
+}
+
+{
+  const doc = makeDoc([makeText({ x: 2, w: 60, align: "left", text: "Tight to the edge" })]);
+  ok("text genuinely near the edge is flagged", runChecks(doc).some((issue) => issue.key.endsWith("-safe")));
+}
+
+console.log("\nEvery template is clean:");
+for (const template of TEMPLATES) {
+  const issues = runChecks(template.build());
+  const errors = issues.filter((issue) => issue.level === "error");
+  const contrast = issues.filter((issue) => issue.key.endsWith("-contrast"));
+  ok(`${template.id.padEnd(15)} no errors`, errors.length === 0, JSON.stringify(errors.map((issue) => issue.title)));
+  ok(`${template.id.padEnd(15)} no contrast warnings`, contrast.length === 0, JSON.stringify(contrast.map((issue) => issue.detail)));
+}
+
+console.log(failed === 0 ? "\nOK — print checks pass" : `\n${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

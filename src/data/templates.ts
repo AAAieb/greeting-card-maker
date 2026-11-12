@@ -144,6 +144,26 @@ export const poly = (
 
 const empty = (): Layer[] => [];
 
+/** Photo slot: ships without a source, shown as a clickable frame in the editor. */
+export const photo = (
+  id: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius = 0
+): Layer =>
+  ({
+    id,
+    type: "image",
+    name: "Photo",
+    x,
+    y,
+    w: width,
+    h: height,
+    radius,
+  }) as Layer;
+
 /* ---------- Document helper ---------- */
 
 function doc(
@@ -210,12 +230,13 @@ export const TEMPLATES = [
               CORAL
             ),
 
-            circle(
-              "b1dot",
-              104,
-              22,
+            photo(
+              "b1photo",
+              102,
+              20,
               46,
-              "#FFD166"
+              46,
+              23
             ),
 
             circle(
@@ -995,6 +1016,15 @@ export const TEMPLATES = [
                 color: "#33353D",
                 lineHeight: 1.8,
               }
+            ),
+
+            photo(
+              "t1photo",
+              94,
+              120,
+              38,
+              38,
+              1
             ),
 
             text(

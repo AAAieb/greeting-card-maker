@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-  CardDoc,
-  ImageLayer,
-  Layer,
-  PanelKey,
-  TextLayer,
-} from "./types";
+import type { CardDoc, ImageLayer, Layer, PanelKey, TextLayer } from "./types";
 import { PANEL_H, PANEL_W } from "./types";
 import Home from "./components/Home";
 import Gallery from "./components/Gallery";
@@ -13,106 +7,63 @@ import CardStage from "./components/CardStage";
 import Inspector from "./components/Inspector";
 import ExportView from "./components/ExportView";
 import { runChecks } from "./lib/checks";
+import { exportPdf, exportPng } from "./lib/export";
+import { dragPatch, resetCropPatch } from "./lib/photoActions";
 import { TEMPLATES } from "./data/templates";
-import {
-  applyCrop,
-  panCrop,
-  readImageFile,
-  useAssets,
-  useDocHistory,
-} from "./state";
+import { applyCrop, readImageFile, useAssets, useDocHistory } from "./state";
 
 type View = "home" | "templates" | "editor" | "export";
 
-const TABS: {
-  key: PanelKey;
-  label: string;
-  hint: string;
-}[] = [
-  {
-    key: "front",
-    label: "Front",
-    hint: "The cover shown when the card is folded",
-  },
-  {
-    key: "insideLeft",
-    label: "Inside left",
-    hint: "The left panel inside the open card",
-  },
-  {
-    key: "insideRight",
-    label: "Inside right",
-    hint: "The right panel inside the open card",
-  },
-  {
-    key: "back",
-    label: "Back",
-    hint: "The back cover of the card",
-  },
+const TABS: { key: PanelKey; label: string; hint: string }[] = [
+  { key: "front", label: "Front", hint: "The cover shown when the card is folded" },
+  { key: "insideLeft", label: "Inside left", hint: "The left panel inside the open card" },
+  { key: "insideRight", label: "Inside right", hint: "The right panel inside the open card" },
+  { key: "back", label: "Back", hint: "The back cover of the card" },
 ];
 
 export default function App() {
-  const {
-    doc,
-    update,
-    undo,
-    redo,
-    reset,
-    canUndo,
-    canRedo,
-    version,
-  } = useDocHistory(null);
+  const { doc, update, undo, redo, reset, canUndo, canRedo, version } =
+    useDocHistory(null);
 
   const [view, setView] = useState<View>("home");
   const [panel, setPanel] = useState<PanelKey>("front");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [cropMode, setCropMode] = useState(false);
   const [cropZoom, setCropZoom] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
   const [scale, setScale] = useState(2.7);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [lastExport, setLastExport] = useState<{
+    kind: "pdf" | "png";
+    at: number;
+  } | null>(null);
 
   const assets = useAssets(doc);
-
-  const issues = useMemo(
-    () => (doc ? runChecks(doc) : []),
-    [doc, version]
-  );
+  const issues = useMemo(() => (doc ? runChecks(doc) : []), [doc, version]);
+  const blockingIssues = issues.filter((issue) => issue.level === "error");
 
   useEffect(() => {
     const calculateScale = () => {
       const windowWidth = window.innerWidth;
       const isNarrow = windowWidth < 980;
 
-      const availableWidth = isNarrow
-        ? windowWidth - 44
-        : windowWidth - 372 - 70;
-
+      const availableWidth = isNarrow ? windowWidth - 44 : windowWidth - 372 - 70;
       const scaleByWidth = availableWidth / PANEL_W;
-
       const scaleByHeight =
         (window.innerHeight - (isNarrow ? 150 : 210)) / PANEL_H;
-
       const maximumScale = isNarrow ? 2.6 : 2.9;
 
       setScale(
         Math.max(
           1.1,
-          Math.min(
-            maximumScale,
-            scaleByWidth,
-            isNarrow ? maximumScale : scaleByHeight
-          )
+          Math.min(maximumScale, scaleByWidth, isNarrow ? maximumScale : scaleByHeight)
         )
       );
     };
 
     calculateScale();
-
     window.addEventListener("resize", calculateScale);
 
-    return () => {
-      window.removeEventListener("resize", calculateScale);
-    };
+    return () => window.removeEventListener("resize", calculateScale);
   }, []);
 
   useEffect(() => {
@@ -120,13 +71,8 @@ export default function App() {
       return;
     }
 
-    const timer = setTimeout(() => {
-      setToast(null);
-    }, 3400);
-
-    return () => {
-      clearTimeout(timer);
-    };
+    const timer = setTimeout(() => setToast(null), 3400);
+    return () => clearTimeout(timer);
   }, [toast]);
 
   const selected: Layer | null = useMemo(() => {
@@ -134,11 +80,7 @@ export default function App() {
       return null;
     }
 
-    return (
-      doc.panels[panel].find(
-        (layer) => layer.id === selectedId
-      ) ?? null
-    );
+    return doc.panels[panel].find((layer) => layer.id === selectedId) ?? null;
   }, [doc, panel, selectedId]);
 
   const onLayer = useCallback(
@@ -149,9 +91,7 @@ export default function App() {
           panels: {
             ...currentDoc.panels,
             [panel]: currentDoc.panels[panel].map((layer) =>
-              layer.id === id
-                ? ({ ...layer, ...patch } as Layer)
-                : layer
+              layer.id === id ? ({ ...layer, ...patch } as Layer) : layer
             ),
           },
         }),
@@ -161,44 +101,17 @@ export default function App() {
     [panel, update]
   );
 
+  // Text and shapes move themselves; a photo moves its crop instead.
   const onMove = useCallback(
     (id: string, x: number, y: number) => {
       update((currentDoc) => {
-        const layer = currentDoc.panels[panel].find(
-          (item) => item.id === id
-        );
+        const layer = currentDoc.panels[panel].find((item) => item.id === id);
 
         if (!layer) {
           return currentDoc;
         }
 
-        let nextLayer: Layer = {
-          ...layer,
-          x,
-          y,
-        };
-
-        if (
-          cropMode &&
-          layer.type === "image" &&
-          layer.crop &&
-          layer.naturalW
-        ) {
-          const moved = panCrop(
-            layer as ImageLayer,
-            x - layer.x,
-            y - layer.y,
-            layer.naturalW,
-            layer.naturalH ?? 0
-          );
-
-          nextLayer = {
-            ...(layer as ImageLayer),
-            crop: moved.crop,
-            x: layer.x,
-            y: layer.y,
-          };
-        }
+        const nextLayer = { ...layer, ...dragPatch(layer, x, y) } as Layer;
 
         return {
           ...currentDoc,
@@ -211,7 +124,7 @@ export default function App() {
         };
       });
     },
-    [cropMode, panel, update]
+    [panel, update]
   );
 
   const onDelete = useCallback(
@@ -220,9 +133,7 @@ export default function App() {
         ...currentDoc,
         panels: {
           ...currentDoc.panels,
-          [panel]: currentDoc.panels[panel].filter(
-            (layer) => layer.id !== id
-          ),
+          [panel]: currentDoc.panels[panel].filter((layer) => layer.id !== id),
         },
       }));
 
@@ -234,29 +145,22 @@ export default function App() {
   const onUpload = useCallback(
     async (file: File) => {
       if (!selected || selected.type !== "image") {
-        setToast(
-          "Select a photo frame on the canvas before uploading."
-        );
+        setToast("Select a photo frame on the canvas before uploading.");
         return;
       }
 
       try {
+        setBusy("Processing photo…");
+
         const { src, w, h } = await readImageFile(file);
 
-        onLayer(selected.id, {
-          src,
-          naturalW: w,
-          naturalH: h,
-          crop: undefined,
-        });
-
+        onLayer(selected.id, { src, naturalW: w, naturalH: h, crop: undefined });
         setCropZoom(1);
-
-        setToast(
-          "Photo added. Drag or zoom to adjust the crop."
-        );
+        setToast("Photo added. Drag it on the canvas to adjust the crop.");
       } catch (error) {
         setToast((error as Error).message);
+      } finally {
+        setBusy(null);
       }
     },
     [onLayer, selected]
@@ -269,13 +173,9 @@ export default function App() {
 
         const target =
           (layers.find(
-            (layer) =>
-              layer.id === selectedId &&
-              layer.type === "text"
+            (layer) => layer.id === selectedId && layer.type === "text"
           ) as TextLayer | undefined) ??
-          (layers.find(
-            (layer) => layer.type === "text"
-          ) as TextLayer | undefined);
+          (layers.find((layer) => layer.type === "text") as TextLayer | undefined);
 
         if (!target) {
           return currentDoc;
@@ -286,15 +186,13 @@ export default function App() {
           panels: {
             ...currentDoc.panels,
             [panel]: layers.map((layer) =>
-              layer.id === target.id
-                ? { ...layer, text }
-                : layer
+              layer.id === target.id ? { ...layer, text } : layer
             ),
           },
         };
       });
 
-      setToast("The selected message has been added.");
+      setToast("Message inserted.");
     },
     [panel, selectedId, update]
   );
@@ -307,24 +205,25 @@ export default function App() {
         return;
       }
 
-      const next = applyCrop(
-        selected as ImageLayer,
-        assets.images,
-        zoom
-      );
-
-      onLayer(selected.id, {
-        crop: next.crop,
-      });
+      const next = applyCrop(selected as ImageLayer, assets.images, zoom);
+      onLayer(selected.id, { crop: next.crop });
     },
     [assets.images, onLayer, selected]
   );
+
+  const onResetCrop = useCallback(() => {
+    if (!selected || selected.type !== "image") {
+      return;
+    }
+
+    setCropZoom(1);
+    onLayer(selected.id, resetCropPatch(selected as ImageLayer));
+  }, [onLayer, selected]);
 
   const openTemplate = (template: CardDoc) => {
     reset(template);
     setPanel("front");
     setSelectedId(null);
-    setCropMode(false);
     setView("editor");
   };
 
@@ -333,27 +232,58 @@ export default function App() {
     setSelectedId(null);
   };
 
+  const handleExportPdf = useCallback(async () => {
+    if (!doc) {
+      return;
+    }
+
+    setBusy("Building your PDF…");
+
+    try {
+      await exportPdf(doc, assets);
+      setLastExport({ kind: "pdf", at: Date.now() });
+      setToast(
+        blockingIssues.length
+          ? `PDF exported, but ${blockingIssues.length} issue(s) still need attention.`
+          : "PDF exported: A5 folded card with 3 mm bleed, trim marks and a fold mark."
+      );
+    } catch (error) {
+      setToast("Export failed: " + (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [assets, blockingIssues.length, doc]);
+
+  const handleExportPng = useCallback(async () => {
+    if (!doc) {
+      return;
+    }
+
+    setBusy("Rendering image…");
+
+    try {
+      await exportPng(doc, panel, assets);
+      setLastExport({ kind: "png", at: Date.now() });
+      setToast("PNG exported at 300 DPI.");
+    } catch (error) {
+      setToast("Export failed: " + (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [assets, doc, panel]);
+
   /*
    * The template page does not require an active document.
-   * This condition must stay before the home / !doc condition.
+   * This branch must stay before the home / !doc fallback.
    */
   if (view === "templates") {
     return (
-      <Gallery
-        assets={assets}
-        onPick={openTemplate}
-        onHome={() => setView("home")}
-      />
+      <Gallery assets={assets} onPick={openTemplate} onHome={() => setView("home")} />
     );
   }
 
   if (view === "home" || !doc) {
-    return (
-      <Home
-        templateCount={TEMPLATES.length}
-        onStart={goToTemplates}
-      />
-    );
+    return <Home templateCount={TEMPLATES.length} onStart={goToTemplates} />;
   }
 
   if (view === "export") {
@@ -362,6 +292,7 @@ export default function App() {
         doc={doc}
         assets={assets}
         issues={issues}
+        lastExport={lastExport}
         onEdit={() => setView("editor")}
         onPickIssue={(issue) => {
           setPanel(issue.panel);
@@ -369,6 +300,8 @@ export default function App() {
           setView("editor");
         }}
         onRestart={goToTemplates}
+        onExportPdf={handleExportPdf}
+        onExportPng={handleExportPng}
       />
     );
   }
@@ -376,11 +309,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button
-          className="btn ghost"
-          type="button"
-          onClick={goToTemplates}
-        >
+        <button className="btn ghost" type="button" onClick={goToTemplates}>
           ← Templates
         </button>
 
@@ -392,21 +321,23 @@ export default function App() {
         <div className="spacer" />
 
         <button
-          className="btn ghost"
+          className="icon-btn"
           type="button"
           onClick={undo}
           disabled={!canUndo}
+          title="Undo"
         >
-          Undo
+          ↶
         </button>
 
         <button
-          className="btn ghost"
+          className="icon-btn"
           type="button"
           onClick={redo}
           disabled={!canRedo}
+          title="Redo"
         >
-          Redo
+          ↷
         </button>
 
         <button
@@ -414,7 +345,7 @@ export default function App() {
           type="button"
           onClick={() => setView("export")}
         >
-          Preview &amp; check
+          Preview &amp; export
         </button>
       </header>
 
@@ -424,11 +355,7 @@ export default function App() {
             {TABS.map((tab) => (
               <button
                 key={tab.key}
-                className={
-                  panel === tab.key
-                    ? "tab active"
-                    : "tab"
-                }
+                className={panel === tab.key ? "tab active" : "tab"}
                 type="button"
                 onClick={() => {
                   setPanel(tab.key);
@@ -439,6 +366,10 @@ export default function App() {
                 {tab.label}
               </button>
             ))}
+
+            <span className="tabs-hint">
+              Drag text to move it · drag a photo to reframe it
+            </span>
           </div>
 
           <CardStage
@@ -452,8 +383,7 @@ export default function App() {
           />
 
           <p className="canvas-note">
-            The blue dashed line marks the safe area,
-            8 mm from the trim. Drag an element to reposition it.
+            Blue dashed line: safe area, 8 mm from the trim · thin red line: trim
           </p>
         </div>
 
@@ -462,11 +392,7 @@ export default function App() {
           panel={panel}
           selected={selected}
           issues={issues}
-          cropMode={cropMode}
           cropZoom={cropZoom}
-          onToggleCrop={() => {
-            setCropMode((current) => !current);
-          }}
           onLayer={onLayer}
           onDelete={onDelete}
           onUpload={onUpload}
@@ -476,8 +402,11 @@ export default function App() {
           }}
           onInsertGreeting={onInsertGreeting}
           onZoomCrop={onZoomCrop}
+          onResetCrop={onResetCrop}
         />
       </main>
+
+      {busy && <div className="busy">{busy}</div>}
 
       {toast && (
         <div className="toast" role="status">
