@@ -228,6 +228,13 @@ export default function App() {
     [assets.images, onLayer, selected]
   );
 
+  const onCropChange = useCallback(
+    (id: string, crop: { x: number; y: number; w: number; h: number }) => {
+      onLayer(id, { crop });
+    },
+    [onLayer]
+  );
+
   const onResetCrop = useCallback(() => {
     if (!selected || selected.type !== "image") {
       return;
@@ -398,6 +405,7 @@ export default function App() {
             onSelect={setSelectedId}
             onMove={onMove}
             onRequestPhoto={openPhotoPicker}
+            onCropChange={onCropChange}
           />
 
           <p className="canvas-note">

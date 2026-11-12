@@ -1,7 +1,7 @@
 import Konva from "konva";
 import type { Layer, Theme } from "../types";
 import { FONT_STACKS } from "../data/templates";
-import { coverCrop as coverCropMath } from "./photoMath";
+import { coverCrop as coverCropMath, panCrop } from "./photoMath";
 
 export type Assets = {
   images: Map<string, HTMLImageElement>;
@@ -52,6 +52,10 @@ export interface DrawOpts {
   onDragEnd?: (id: string, x: number, y: number) => void;
   /** called when an empty photo frame is clicked */
   onRequestPhoto?: (id: string) => void;
+  /** called once a crop drag finishes, with the final crop in source pixels */
+  onCropChange?: (id: string, crop: { x: number; y: number; w: number; h: number }) => void;
+  /** canvas scale, needed to convert pointer movement into millimetres */
+  pxPerMm?: number;
   /** bleed overflow flags for export */
   bleed?: { left: boolean; right: boolean; top: boolean; bottom: boolean };
   bleedMm?: number;
@@ -262,7 +266,96 @@ function buildNode(l: Layer, assets: Assets, opts: DrawOpts): Konva.Shape | null
       n.stroke("#2D7FF9");
       n.strokeWidth(0.3);
     }
-    wire(n, opts);
+
+    /*
+     * Photos are not dragged as a whole. Dragging pans the crop instead, so the
+     * frame stays where the template put it and the picture moves underneath —
+     * the effect is visible while the pointer is still down, not after release.
+     */
+    n.draggable(false);
+
+    if (opts.interactive && img) {
+      n.on("mousedown touchstart", (event) => {
+        event.cancelBubble = true;
+
+        if (opts.selectedId !== l.id) {
+          opts.onSelect?.(l.id);
+        }
+
+        const stage = n.getStage();
+        const pointerStart = stage?.getPointerPosition();
+        const startCrop = n.crop();
+
+        if (!stage || !pointerStart || !startCrop) {
+          return;
+        }
+
+        /*
+         * Selecting re-renders the stage, so this node may be replaced mid-drag.
+         * Always look the live node up by id before touching it.
+         */
+        const currentNode = () =>
+          stage.find((node: Konva.Node) => node.getAttr("layerId") === l.id)[0] as
+            | Konva.Image
+            | undefined;
+
+        const pxPerMm = opts.pxPerMm ?? 3;
+        const source = {
+          x: startCrop.x,
+          y: startCrop.y,
+          w: startCrop.width,
+          h: startCrop.height,
+        };
+        let moved = false;
+
+        const handleMove = () => {
+          const pointer = stage.getPointerPosition();
+          if (!pointer) return;
+
+          const dxMm = (pointer.x - pointerStart.x) / pxPerMm;
+          const dyMm = (pointer.y - pointerStart.y) / pxPerMm;
+
+          if (Math.abs(dxMm) + Math.abs(dyMm) > 0.4) {
+            moved = true;
+          }
+
+          const next = panCrop(
+            source,
+            l.w,
+            l.h,
+            dxMm,
+            dyMm,
+            img.naturalWidth,
+            img.naturalHeight
+          );
+
+          const live = currentNode();
+          if (!live) return;
+
+          live.crop({ x: next.x, y: next.y, width: next.w, height: next.h });
+          live.getLayer()?.batchDraw();
+        };
+
+        const handleUp = () => {
+          stage.off("mousemove touchmove", handleMove);
+          stage.off("mouseup touchend", handleUp);
+
+          const finalCrop = currentNode()?.crop() ?? n.crop();
+          if (moved && finalCrop) {
+            opts.onCropChange?.(l.id, {
+              x: finalCrop.x,
+              y: finalCrop.y,
+              w: finalCrop.width,
+              h: finalCrop.height,
+            });
+          }
+        };
+
+        stage.on("mousemove touchmove", handleMove);
+        stage.on("mouseup touchend", handleUp);
+      });
+    }
+
     return n;
   }
 
