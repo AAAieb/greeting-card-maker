@@ -13,6 +13,7 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onMove: (id: string, x: number, y: number) => void;
+  onRequestPhoto: (id: string) => void;
 }
 
 export default function CardStage({
@@ -23,6 +24,7 @@ export default function CardStage({
   selectedId,
   onSelect,
   onMove,
+  onRequestPhoto,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -72,6 +74,7 @@ export default function CardStage({
       selectedId,
       onSelect,
       onDragEnd: onMove,
+      onRequestPhoto,
     });
 
     guides.destroyChildren();
@@ -99,7 +102,7 @@ export default function CardStage({
       })
     );
     stage.batchDraw();
-  }, [doc, panel, assets, selectedId, onSelect, onMove]);
+  }, [doc, panel, assets, selectedId, onSelect, onMove, onRequestPhoto]);
 
   return (
     <div className="stage-wrap">

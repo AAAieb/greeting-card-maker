@@ -50,6 +50,8 @@ export interface DrawOpts {
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onDragEnd?: (id: string, x: number, y: number) => void;
+  /** called when an empty photo frame is clicked */
+  onRequestPhoto?: (id: string) => void;
   /** bleed overflow flags for export */
   bleed?: { left: boolean; right: boolean; top: boolean; bottom: boolean };
   bleedMm?: number;
@@ -177,6 +179,12 @@ function buildNode(l: Layer, assets: Assets, opts: DrawOpts): Konva.Shape | null
     const img = l.src ? assets.images.get(l.src) : undefined;
     const c = l.crop ?? (img ? coverCrop(img, l.w, l.h) : undefined);
     const crop = c ? { x: c.x, y: c.y, width: c.w, height: c.h } : undefined;
+
+    /*
+     * A Konva.Image with no bitmap draws nothing, which also means it has no hit
+     * region — clicks fall through to the stage. An explicit hitFunc keeps the
+     * whole frame clickable whether or not a photo has been chosen yet.
+     */
     const n = new Konva.Image({
       ...common,
       image: img,
@@ -185,7 +193,14 @@ function buildNode(l: Layer, assets: Assets, opts: DrawOpts): Konva.Shape | null
       crop,
       cornerRadius: l.radius ?? 0,
       opacity: img ? 1 : 0,
+      hitFunc: (context: Konva.Context, shape: Konva.Shape) => {
+        context.beginPath();
+        context.rect(0, 0, shape.width(), shape.height());
+        context.closePath();
+        context.fillStrokeShape(shape);
+      },
     });
+
     if (!img) {
       const ph = new Konva.Rect({
         x: l.x,
@@ -196,36 +211,52 @@ function buildNode(l: Layer, assets: Assets, opts: DrawOpts): Konva.Shape | null
         dash: [2.4, 1.6],
         stroke: "#B9B2A8",
         strokeWidth: 0.3,
+        cornerRadius: l.radius ?? 0,
         listening: false,
       });
-      const label = new Konva.Text({
-        x: l.x,
-        y: l.y + l.h / 2 - 2.2,
-        width: l.w,
-        text: "点击上传照片",
-        fontSize: 3.4,
-        fontFamily: FONT_STACKS["sans-cn"],
-        fill: "#8A8078",
-        align: "center",
-        listening: false,
-      });
+
+      const iconSize = Math.min(6, l.w * 0.18);
+
       const icon = new Konva.Rect({
-        x: l.x + l.w / 2 - 3,
-        y: l.y + l.h / 2 - 9,
-        width: 6,
-        height: 4.4,
+        x: l.x + l.w / 2 - iconSize / 2,
+        y: l.y + l.h / 2 - iconSize,
+        width: iconSize,
+        height: iconSize * 0.72,
         stroke: "#8A8078",
         strokeWidth: 0.25,
         cornerRadius: 0.5,
         listening: false,
       });
+
+      const label = new Konva.Text({
+        x: l.x,
+        y: l.y + l.h / 2 + 1.4,
+        width: l.w,
+        text: "Click to add a photo",
+        fontSize: Math.max(2.4, Math.min(3.4, l.w * 0.075)),
+        fontFamily: FONT_STACKS["latin-sans"],
+        fill: "#8A8078",
+        align: "center",
+        listening: false,
+      });
+
       wire(n, opts);
-      const g = new Konva.Group();
-      g.add(ph);
-      g.add(icon);
-      g.add(label);
-      g.add(n);
-      return g as unknown as Konva.Shape;
+
+      // Clicking an empty frame should open the file picker straight away.
+      if (opts.interactive && opts.onRequestPhoto) {
+        n.on("click tap", (event) => {
+          event.cancelBubble = true;
+          opts.onSelect?.(l.id);
+          opts.onRequestPhoto?.(l.id);
+        });
+      }
+
+      const group = new Konva.Group();
+      group.add(ph);
+      group.add(icon);
+      group.add(label);
+      group.add(n);
+      return group as unknown as Konva.Shape;
     }
     if (opts.selectedId === l.id) {
       n.stroke("#2D7FF9");

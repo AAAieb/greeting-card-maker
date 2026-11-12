@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CardDoc, ImageLayer, Layer, PanelKey, TextLayer } from "./types";
 import { PANEL_H, PANEL_W } from "./types";
 import Home from "./components/Home";
@@ -140,10 +140,10 @@ export default function App() {
     [panel, update]
   );
 
-  const onUpload = useCallback(
-    async (file: File) => {
-      if (!selected || selected.type !== "image") {
-        setToast("Select a photo frame on the canvas before uploading.");
+  const applyPhoto = useCallback(
+    async (file: File, layerId: string | null) => {
+      if (!layerId) {
+        setToast("Select a photo frame on the card first.");
         return;
       }
 
@@ -152,17 +152,36 @@ export default function App() {
 
         const { src, w, h } = await readImageFile(file);
 
-        onLayer(selected.id, { src, naturalW: w, naturalH: h, crop: undefined });
+        onLayer(layerId, { src, naturalW: w, naturalH: h, crop: undefined });
         setCropZoom(1);
-        setToast("Photo added. Drag it on the canvas to adjust the crop.");
+        setToast("Photo added. Drag it on the card to adjust the crop.");
       } catch (error) {
         setToast((error as Error).message);
       } finally {
         setBusy(null);
       }
     },
-    [onLayer, selected]
+    [onLayer]
   );
+
+  const onUpload = useCallback(
+    (file: File) => {
+      const target =
+        selected && selected.type === "image" ? selected.id : null;
+      return applyPhoto(file, target);
+    },
+    [applyPhoto, selected]
+  );
+
+  // Clicking an empty photo frame on the canvas opens the picker directly.
+  const pendingPhotoLayer = useRef<string | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  const openPhotoPicker = useCallback((layerId: string) => {
+    pendingPhotoLayer.current = layerId;
+    setSelectedId(layerId);
+    photoInput.current?.click();
+  }, []);
 
   const onInsertGreeting = useCallback(
     (text: string) => {
@@ -378,6 +397,7 @@ export default function App() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onMove={onMove}
+            onRequestPhoto={openPhotoPicker}
           />
 
           <p className="canvas-note">
@@ -403,6 +423,22 @@ export default function App() {
           onResetCrop={onResetCrop}
         />
       </main>
+
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          const layerId = pendingPhotoLayer.current;
+          event.target.value = "";
+          pendingPhotoLayer.current = null;
+          if (file) {
+            applyPhoto(file, layerId);
+          }
+        }}
+      />
 
       {busy && <div className="busy">{busy}</div>}
 
