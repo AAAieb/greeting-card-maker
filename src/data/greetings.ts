@@ -15,7 +15,6 @@ export const OCCASION_LABEL: Record<Occasion, string> = {
   birthday: "生日",
   graduation: "毕业",
   teacher: "感谢老师",
-  society: "社团纪念",
 };
 
 export const RELATION_LABEL: Record<Relation, string> = {
@@ -57,12 +56,6 @@ export const GREETINGS: Greeting[] = [
   { occasion: "teacher", tone: "warm", relation: ["teacher"], cn: "这门课我会一直记得，不只是因为分数。", en: "I will remember this course, and not because of the grade." },
   { occasion: "teacher", tone: "friendly", relation: ["teacher"], cn: "课程结束了，问题还没问完。以后大概还会来打扰您。", en: "The course is over; my questions are not. I expect I will still bother you." },
 
-  // ---- society
-  { occasion: "society", tone: "friendly", relation: ["member"], cn: "从第一次招新摆摊，到最后一次收摊。", en: "From our first recruitment stall to the last one we packed away." },
-  { occasion: "society", tone: "warm", relation: ["member"], cn: "这间教室下周就不属于我们了，但这些照片还在。", en: "This room stops being ours next week. These photographs do not." },
-  { occasion: "society", tone: "friendly", relation: ["member"], cn: "钥匙在门卫那里，投影仪拍一下就好。", en: "The key is with the porter. Give the projector a smack if it acts up." },
-  { occasion: "society", tone: "warm", relation: ["member"], cn: "谢谢你把周五晚上留给了这里。", en: "Thank you for giving your Friday nights to this." },
-  { occasion: "society", tone: "formal", relation: ["member"], cn: "感谢每一位成员的付出，祝社团越办越好。", en: "Thank you to every member. May the society keep growing." },
 ];
 
 export function suggest(occasion: Occasion, relation: Relation, tone: Tone): Greeting[] {

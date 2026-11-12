@@ -17,7 +17,7 @@ interface Props {
   onExportPng: () => void;
 }
 
-const PANELS: PanelKey[] = ["front", "insideLeft", "insideRight", "back"];
+const PANELS: PanelKey[] = ["front", "back"];
 
 export default function ExportView({
   doc,
@@ -78,7 +78,7 @@ export default function ExportView({
         <div className="export-head">
           <h1>Final check</h1>
           <p className="lede">
-            These are the four panels as they will appear once the card is folded.
+            Front and back, exactly as they will print.
             Check them over, then export the print file.
           </p>
         </div>
@@ -138,8 +138,8 @@ export default function ExportView({
                 Download print-ready PDF
               </button>
               <p className="hint">
-                A5 folded card · two A4 pages · 300 DPI · 3 mm bleed · trim marks and
-                fold mark included
+                A5 double-sided card · two pages · 300 DPI · 3 mm bleed · trim marks
+                included
               </p>
 
               <button className="btn block" type="button" onClick={onExportPng}>
@@ -165,8 +165,8 @@ export default function ExportView({
               <ul className="tips">
                 <li>Paper size A4, landscape</li>
                 <li>Scale: actual size — not “fit to page”</li>
-                <li>Print double-sided, flip on the short edge</li>
-                <li>Trim along the marks, then fold down the centre line</li>
+                <li>Print double-sided, flip on the long edge</li>
+                <li>Trim along the corner marks</li>
               </ul>
             </section>
 

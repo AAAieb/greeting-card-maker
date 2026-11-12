@@ -1,6 +1,7 @@
-export type Occasion = "birthday" | "graduation" | "teacher" | "society";
+export type Occasion = "birthday" | "graduation" | "teacher";
 
-export type PanelKey = "front" | "insideLeft" | "insideRight" | "back";
+/** A card is printed double-sided: one page for the front, one for the back. */
+export type PanelKey = "front" | "back";
 
 export type FontKey = "sans-cn" | "serif-cn" | "kai" | "latin-serif" | "latin-sans";
 
@@ -86,10 +87,13 @@ export interface Template {
   build: () => CardDoc;
 }
 
+/** A5 portrait — the card itself. */
 export const PANEL_W = 148.5;
 export const PANEL_H = 210;
-export const SHEET_W = 297;
-export const SHEET_H = 210;
 export const BLEED = 3;
 export const SAFE = 8;
 export const MM_PER_IN = 25.4;
+
+/** Exported page size: A5 plus bleed on every edge (154.5 × 216 mm). */
+export const PAGE_W = PANEL_W + BLEED * 2;
+export const PAGE_H = PANEL_H + BLEED * 2;

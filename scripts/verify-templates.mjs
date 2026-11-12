@@ -8,7 +8,7 @@ import { TEMPLATES } from "../src/data/templates.ts";
 import { GREETINGS, suggest } from "../src/data/greetings.ts";
 import { PANEL_H, PANEL_W } from "../src/types.ts";
 
-const PANELS = ["front", "insideLeft", "insideRight", "back"];
+const PANELS = ["front", "back"];
 let failures = 0;
 
 function fail(msg) {

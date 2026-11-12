@@ -16,8 +16,6 @@ export interface Issue {
 
 export const PANEL_LABEL: Record<PanelKey, string> = {
   front: "Front",
-  insideLeft: "Inside left",
-  insideRight: "Inside right",
   back: "Back",
 };
 
@@ -243,12 +241,7 @@ function minimumContrast(sizeMm: number) {
 export function runChecks(doc: CardDoc): Issue[] {
   const issues: Issue[] = [];
 
-  const panels: PanelKey[] = [
-    "front",
-    "insideLeft",
-    "insideRight",
-    "back",
-  ];
+  const panels: PanelKey[] = ["front", "back"];
 
   for (const panel of panels) {
     const panelLabel = PANEL_LABEL[panel];
@@ -328,16 +321,6 @@ export function runChecks(doc: CardDoc): Issue[] {
             layerId: layer.id,
             title: "Text too close to the trim",
             detail: `${panelLabel}: “${shorten(text)}” is within ${SAFE} mm of the edge, so trimming may clip it.`,
-          });
-        } else if (panel === "insideLeft" && box.x + box.w > PANEL_W - 6) {
-          issues.push({
-            key: `${layer.id}-fold`,
-            level: "warn",
-            panel,
-            layerId: layer.id,
-            title: "Text crosses the fold",
-            detail:
-              "Text on the left inside panel sits too close to the fold and will buckle when the card is closed.",
           });
         }
 

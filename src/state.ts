@@ -5,7 +5,7 @@ import { loadImage } from "./lib/renderer";
 import { coverCrop, panCrop as panCropMath, zoomCrop } from "./lib/photoMath";
 import { loadPhoto } from "./lib/photo";
 
-export const PANEL_ORDER: PanelKey[] = ["front", "insideLeft", "insideRight", "back"];
+export const PANEL_ORDER: PanelKey[] = ["front", "back"];
 
 /** 允许的图片格式与大小上限（供界面文案引用） */
 export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];

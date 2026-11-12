@@ -1,87 +1,96 @@
 /**
- * 导出 PDF 的几何验证：页面尺寸、页数、裁切标记是否落在页面内。
- * 不依赖浏览器（jsPDF 能在 Node 里跑），渲染部分由浏览器负责。
+ * Geometry checks for the exported PDF: page size, page count, trim marks.
+ * jsPDF runs in Node, so the page-setup half of the pipeline can be tested
+ * without a browser. The rendering half stays browser-only.
+ *
  *   node scripts/test-pdf.mjs
  */
 import { jsPDF } from "jspdf";
-import { BLEED, PANEL_W, SHEET_H, SHEET_W } from "../src/types.ts";
+import { BLEED, PAGE_H, PAGE_W, PANEL_H, PANEL_W } from "../src/types.ts";
 
 let failed = 0;
-function ok(name, cond, detail = "") {
-  if (cond) console.log(`  ✓ ${name}`);
-  else {
+
+function ok(name, condition, detail = "") {
+  if (condition) {
+    console.log(`  ✓ ${name}`);
+  } else {
     failed++;
     console.error(`  ✗ ${name} ${detail}`);
   }
 }
 
-const PAGE_W = SHEET_W + BLEED * 2; // 303
-const PAGE_H = SHEET_H + BLEED * 2; // 216
-const mm = (v) => (v * 72) / 25.4;
+const mmToPt = (value) => (value * 72) / 25.4;
 
-console.log(`页面：${PAGE_W} × ${PAGE_H} mm（A4 横向 + 3mm 出血）`);
+console.log(`Page: ${PAGE_W} × ${PAGE_H} mm (A5 portrait + ${BLEED} mm bleed)`);
 
 const pdf = new jsPDF({
-  orientation: "landscape",
+  orientation: "portrait",
   unit: "mm",
   format: [PAGE_W, PAGE_H],
   compress: true,
 });
 
-const size1 = { w: pdf.internal.pageSize.getWidth(), h: pdf.internal.pageSize.getHeight() };
-ok("第一页宽 303mm", Math.abs(size1.w - PAGE_W) < 0.01, String(size1.w));
-ok("第一页高 216mm", Math.abs(size1.h - PAGE_H) < 0.01, String(size1.h));
+const first = {
+  w: pdf.internal.pageSize.getWidth(),
+  h: pdf.internal.pageSize.getHeight(),
+};
 
-pdf.addPage([PAGE_W, PAGE_H], "landscape");
-const size2 = { w: pdf.internal.pageSize.getWidth(), h: pdf.internal.pageSize.getHeight() };
-ok("第二页尺寸相同（addPage 没有把宽高对调）", Math.abs(size2.w - PAGE_W) < 0.01 && Math.abs(size2.h - PAGE_H) < 0.01, JSON.stringify(size2));
+ok(`first page is ${PAGE_W} mm wide`, Math.abs(first.w - PAGE_W) < 0.01, String(first.w));
+ok(`first page is ${PAGE_H} mm tall`, Math.abs(first.h - PAGE_H) < 0.01, String(first.h));
 
-ok("一共两页", pdf.getNumberOfPages() === 2, String(pdf.getNumberOfPages()));
+pdf.addPage([PAGE_W, PAGE_H], "portrait");
+const second = {
+  w: pdf.internal.pageSize.getWidth(),
+  h: pdf.internal.pageSize.getHeight(),
+};
 
-// 画一次裁切标记，确认坐标不越界
+ok(
+  "second page keeps the same size",
+  Math.abs(second.w - PAGE_W) < 0.01 && Math.abs(second.h - PAGE_H) < 0.01,
+  JSON.stringify(second)
+);
+
+ok("exactly two pages (front and back)", pdf.getNumberOfPages() === 2, String(pdf.getNumberOfPages()));
+
+// Draw the corner marks exactly as the exporter does.
 pdf.setPage(1);
-const t = 4;
+const length = 4;
 const gap = 1;
-const x0 = BLEED;
-const y0 = BLEED;
-const x1 = BLEED + SHEET_W;
-const y1 = BLEED + SHEET_H;
-for (const [cx, dx] of [
-  [x0, -1],
-  [x1, 1],
-]) {
-  for (const [cy, dy] of [
-    [y0, -1],
-    [y1, 1],
-  ]) {
-    pdf.line(cx + dx * gap, cy, cx + dx * (gap + t), cy);
-    pdf.line(cx, cy + dy * gap, cx, cy + dy * (gap + t));
-  }
-}
-const fx = BLEED + PANEL_W;
-pdf.line(fx, y0 - gap, fx, y0 - gap - t);
-pdf.line(fx, y1 + gap, fx, y1 + gap + t);
+const left = BLEED;
+const top = BLEED;
+const right = BLEED + PANEL_W;
+const bottom = BLEED + PANEL_H;
 
-const raw = pdf.output("arraybuffer");
-const bytes = new Uint8Array(raw);
+for (const [x, y, dx, dy] of [
+  [left, top, -1, -1],
+  [right, top, 1, -1],
+  [left, bottom, -1, 1],
+  [right, bottom, 1, 1],
+]) {
+  pdf.line(x + dx * gap, y, x + dx * (gap + length), y);
+  pdf.line(x, y + dy * gap, x, y + dy * (gap + length));
+}
+
+const bytes = new Uint8Array(pdf.output("arraybuffer"));
 const text = new TextDecoder("latin1").decode(bytes);
-const boxes = [...text.matchAll(/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => ({
-  w: Number(m[1]),
-  h: Number(m[2]),
+
+const boxes = [...text.matchAll(/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((match) => ({
+  w: Number(match[1]),
+  h: Number(match[2]),
 }));
 
-ok("PDF 里有 2 个 MediaBox", boxes.length === 2, JSON.stringify(boxes));
-for (const [i, b] of boxes.entries()) {
+ok("two MediaBox entries", boxes.length === 2, JSON.stringify(boxes));
+
+for (const [index, box] of boxes.entries()) {
   ok(
-    `MediaBox ${i + 1} = ${mm(PAGE_W).toFixed(1)} × ${mm(PAGE_H).toFixed(1)} pt`,
-    Math.abs(b.w - mm(PAGE_W)) < 1 && Math.abs(b.h - mm(PAGE_H)) < 1,
-    JSON.stringify(b)
+    `MediaBox ${index + 1} = ${mmToPt(PAGE_W).toFixed(1)} × ${mmToPt(PAGE_H).toFixed(1)} pt`,
+    Math.abs(box.w - mmToPt(PAGE_W)) < 1 && Math.abs(box.h - mmToPt(PAGE_H)) < 1,
+    JSON.stringify(box)
   );
 }
 
-const head = text.slice(0, 8);
-ok("文件头是 %PDF-", head.startsWith("%PDF-"), head);
-ok("文件大小合理（< 50KB，本次没塞图）", bytes.length < 50 * 1024, String(bytes.length));
+ok("file starts with %PDF-", text.slice(0, 5) === "%PDF-", text.slice(0, 8));
+ok("file stays small without images", bytes.length < 50 * 1024, String(bytes.length));
 
-console.log(failed === 0 ? "\nOK — 导出几何通过" : `\n${failed} 个失败`);
+console.log(failed === 0 ? "\nOK — export geometry passes" : `\n${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

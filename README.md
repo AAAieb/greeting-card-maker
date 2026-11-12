@@ -16,7 +16,7 @@ pnpm dev          # http://localhost:5173
 ```bash
 pnpm build        # production build into dist/
 pnpm preview      # serve the build
-pnpm test         # print, photo and PDF checks
+pnpm test         # photo, print and PDF checks
 ```
 
 > If `pnpm dev` complains `Cannot find package 'esbuild'`, the package manager
@@ -28,34 +28,45 @@ pnpm test         # print, photo and PDF checks
 |---|---|
 | Home page, navigation, footer | ✅ |
 | Template gallery — 3 occasions, 6 designs, filterable | ✅ |
-| Editor with four panels: front / inside left / inside right / back | ✅ |
+| Editor with two sides: front and back | ✅ |
 | Edit recipient, headline, message and signature in place | ✅ |
 | Typeface, size, colour, alignment, bold, line height | ✅ |
 | 200-character limit with live counter and empty-block warning | ✅ |
 | Photo: upload, replace, remove, reset framing | ✅ JPG / PNG / WebP, 8 MB, EXIF corrected |
 | Photo: drag to reframe, slider to zoom, never stretched | ✅ crop is constrained in the data model |
 | Print checks: overflow, trim proximity, contrast, photo DPI, empty text | ✅ errors and warnings |
-| **Print-ready PDF** — A5 folded card, 2 × A4 landscape, 300 DPI, 3 mm bleed, trim marks, fold mark | ✅ |
+| **Print-ready PDF** — A5 portrait, two pages (front and back), 300 DPI, 3 mm bleed, corner trim marks | ✅ |
 | PNG export at 300 DPI | ✅ |
 | Undo / redo | ✅ |
-| Suggested messages in English and Chinese (23 entries) | ✅ |
+| Suggested messages in English and Chinese (18 entries) | ✅ |
 | Responsive layout, 980 / 560 px breakpoints | ✅ |
 | QR code, saved drafts | ⛔ out of scope for this stage |
 
+## Templates
+
+| id | name | photo |
+|---|---|---|
+| `birthday-01` | Birthday · Paper Confetti | round frame |
+| `birthday-02` | Birthday · Noir | square frame |
+| `graduation-01` | Graduation · Mortarboard | — |
+| `graduation-02` | Graduation · Portrait | full-bleed top |
+| `teacher-01` | Thank You · Letterpress | — |
+| `teacher-02` | Thank You · 双语 | — |
+
 ## How the export works
 
-Each panel is drawn with Konva at 300 DPI, so the PDF matches the on-screen
-preview exactly. Two sheets are produced:
+Each side is drawn with Konva at 300 DPI, so the PDF matches the on-screen
+preview exactly. The PDF has two pages:
 
-- **Outside** — back cover (left), front cover (right)
-- **Inside** — the two inner panels
+- **page 1** — front
+- **page 2** — back
 
-Each sheet is 303 × 216 mm: an A4 landscape page plus 3 mm of bleed on every side.
-Trim marks sit outside the trim box and a fold mark sits at the centre, so the
-card can be trimmed and folded by hand.
+Each page is 154.5 × 216 mm: an A5 card (148.5 × 210 mm) plus 3 mm of bleed on
+every side. Trim marks sit outside the trim box, so the card is printed
+double-sided on A5 (or A4 and trimmed down) and cut to size.
 
-Text is rasterised rather than embedded as a font. That is a deliberate trade:
-it removes any chance of a font substitution changing the layout, and avoids
+Text is rasterised rather than embedded as a font. That is a deliberate trade: it
+removes any chance of a font substitution changing the layout, and avoids
 shipping a CJK font subset in the browser.
 
 ## Layout of the source
@@ -85,6 +96,6 @@ are in [INTEGRATION.md](./INTEGRATION.md).
 
 - `test-photo` — crop arithmetic, zoom, pan clamping, DPI
 - `test-checks` — contrast against the real background, safe-area measurement, every template
-- `test-pdf` — page geometry, two pages, MediaBox, file header
+- `test-pdf` — page size, two pages, MediaBox, file header
 
-They all run in Node; the canvas is stubbed where text measurement is needed.
+They run in Node; the canvas is stubbed where text measurement is needed.

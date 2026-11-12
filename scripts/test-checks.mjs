@@ -43,7 +43,7 @@ const makeDoc = (layers, theme = {}) => ({
   templateName: "t",
   occasion: "birthday",
   theme: { bg: "#FFFFFF", ink: "#000", accent: "#000", muted: "#666", ...theme },
-  panels: { front: layers, insideLeft: [], insideRight: [], back: [] },
+  panels: { front: layers, back: [] },
   qr: { url: "", enabled: false },
   meta: { recipient: "a", sender: "b" },
 });

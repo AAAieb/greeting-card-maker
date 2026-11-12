@@ -24,7 +24,6 @@ const FILTER_LABELS: Record<Filter, string> = {
   birthday: "Birthday",
   graduation: "Graduation",
   teacher: "Thank a teacher",
-  society: "Societies & events",
 };
 
 const TEMPLATE_COPY: Record<
@@ -69,18 +68,6 @@ const TEMPLATE_COPY: Record<
       name: "Thank You for Your Patience",
       blurb: "A personal note of appreciation with an editorial feel.",
       style: "Editorial",
-    },
-  ],
-  society: [
-    {
-      name: "A Moment Together",
-      blurb: "A lively design for society events and shared achievements.",
-      style: "Social",
-    },
-    {
-      name: "Celebrate the Team",
-      blurb: "A bold card for recognising a memorable group experience.",
-      style: "Modern",
     },
   ],
 };

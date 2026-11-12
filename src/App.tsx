@@ -15,10 +15,8 @@ import { applyCrop, readImageFile, useAssets, useDocHistory } from "./state";
 type View = "home" | "templates" | "editor" | "export";
 
 const TABS: { key: PanelKey; label: string; hint: string }[] = [
-  { key: "front", label: "Front", hint: "The cover shown when the card is folded" },
-  { key: "insideLeft", label: "Inside left", hint: "The left panel inside the open card" },
-  { key: "insideRight", label: "Inside right", hint: "The right panel inside the open card" },
-  { key: "back", label: "Back", hint: "The back cover of the card" },
+  { key: "front", label: "Front", hint: "The side you hand over" },
+  { key: "back", label: "Back", hint: "The reverse side" },
 ];
 
 export default function App() {
@@ -315,7 +313,7 @@ export default function App() {
 
         <div className="doc-name">
           <strong>{doc.templateName}</strong>
-          <span>A5 folded card · 297 × 210 mm</span>
+          <span>A5 card · 148.5 × 210 mm · printed double-sided</span>
         </div>
 
         <div className="spacer" />
