@@ -12,23 +12,23 @@ export interface Greeting {
 }
 
 export const OCCASION_LABEL: Record<Occasion, string> = {
-  birthday: "生日",
-  graduation: "毕业",
-  teacher: "感谢老师",
+  birthday: "Birthday",
+  graduation: "Graduation",
+  teacher: "Thank a teacher",
 };
 
 export const RELATION_LABEL: Record<Relation, string> = {
-  friend: "朋友",
-  classmate: "同学",
-  teacher: "老师",
-  member: "社团成员",
+  friend: "Friend",
+  classmate: "Classmate",
+  teacher: "Teacher",
+  member: "Society member",
 };
 
 export const TONE_LABEL: Record<Tone, string> = {
-  warm: "温暖",
-  funny: "轻松",
-  formal: "正式",
-  friendly: "友好",
+  warm: "Warm",
+  funny: "Playful",
+  formal: "Formal",
+  friendly: "Friendly",
 };
 
 export const GREETINGS: Greeting[] = [

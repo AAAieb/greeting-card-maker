@@ -27,15 +27,17 @@ export class PhotoError extends Error {
 function checkFile(file: File) {
   if (!ACCEPTED_TYPES.includes(file.type)) {
     const ext = file.name.split(".").pop() ?? "";
-    throw new PhotoError(`不支持 ${ext ? "." + ext : "这个"} 格式，请用 ${ACCEPTED_LABEL}`);
+    throw new PhotoError(
+      `That file type is not supported${ext ? " (." + ext + ")" : ""}. Use ${ACCEPTED_LABEL}.`
+    );
   }
   if (file.size > MAX_MB * 1024 * 1024) {
     throw new PhotoError(
-      `图片有 ${(file.size / 1024 / 1024).toFixed(1)}MB，超过 ${MAX_MB}MB。先压缩一下，或者换一张`
+      `That image is ${(file.size / 1024 / 1024).toFixed(1)} MB, over the ${MAX_MB} MB limit. Compress it or pick another.`
     );
   }
   if (file.size === 0) {
-    throw new PhotoError("这个文件是空的，换个文件试试");
+    throw new PhotoError("That file is empty — try another one.");
   }
 }
 
@@ -54,7 +56,7 @@ async function decode(file: File): Promise<{ bitmap: ImageBitmap | HTMLImageElem
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new PhotoError("这张图片解不开，可能已经损坏"));
+      el.onerror = () => reject(new PhotoError("That image could not be read. It may be damaged."));
       el.src = url;
     });
     return { bitmap: img, w: img.naturalWidth, h: img.naturalHeight };
@@ -69,7 +71,7 @@ export async function loadPhoto(file: File): Promise<PhotoAsset> {
   const { bitmap, w, h } = await decode(file);
   if (w < MIN_EDGE_PX || h < MIN_EDGE_PX) {
     throw new PhotoError(
-      `图片只有 ${w}×${h}，太小了（至少 ${MIN_EDGE_PX}×${MIN_EDGE_PX}），打出来会糊`
+      `That image is only ${w}×${h}. Use at least ${MIN_EDGE_PX}×${MIN_EDGE_PX}, or it will print blurred.`
     );
   }
 
@@ -81,7 +83,7 @@ export async function loadPhoto(file: File): Promise<PhotoAsset> {
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new PhotoError("浏览器不支持画布，换一个浏览器试试");
+  if (!ctx) throw new PhotoError("This browser does not support canvas. Try another one.");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap as CanvasImageSource, 0, 0, outW, outH);
 

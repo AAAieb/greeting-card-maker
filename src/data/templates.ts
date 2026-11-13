@@ -413,13 +413,13 @@ export const TEMPLATES = [
 
   {
     id: "teacher-02",
-    name: "Thank You · 双语",
+    name: "Thank You · Bilingual",
     occasion: "teacher" as Occasion,
     blurb: "Chinese and English side by side, for a teacher who reads both.",
     build: () =>
       makeDoc(
         "teacher-02",
-        "Thank You · 双语",
+        "Thank You · Bilingual",
         "teacher",
         { bg: "#FFFFFF", ink: "#1A1A1A", accent: "#6E1233", muted: "#6B6868" },
         [
